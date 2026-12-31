@@ -1,5 +1,7 @@
 // The customer's progress: what is saved, how it is checked, and how two devices are brought together.
 export const DAYS = 30;
+/** Longest story for one day, and for all stories together (so saving never gets too big) */
+export const STORY = 2000, ALL_STORIES = 100_000;
 
 /** lines[day][time of day] are that time's three lines */
 export type Topic = { key: string; name: string; color: string; titles: string[]; final: string[]; lines: string[][][] };
@@ -11,7 +13,8 @@ export type Week = { wish: string; block: string; then: string; action: string; 
 export type State = {
   start: string; days: boolean[][]; topics: boolean[]; person: string; edits: Record<string, string>; view: 'topic' | 'time'; same: boolean;
   ticks: Flags; quick: boolean; focus: boolean; theme: 'auto' | 'light' | 'dark'; size: number; remind: string[];
-  soft: Flags; fav: Flags; pos: Record<string, Good[]>; reflect: Record<string, string>; cele: Flags; round: number; rounds: Round[]; sumShown: boolean;
+  soft: Flags; fav: Flags; pos: Record<string, Good[]>; thanks: Record<string, Good[]>; think: Record<string, Good[]>; script: Record<string, string>; // wins, gratitude, positive thoughts and stories, by date
+   reflect: Record<string, string>; cele: Flags; round: number; rounds: Round[]; sumShown: boolean;
   check: Record<string, number[]>; // answers from 1 to 5, by day; 0 is not answered yet
   dream: { what: string; why: string };
   future: Record<string, string>; // the story (day 0) and the notes of days 15 and 30
@@ -31,7 +34,7 @@ const isObj = (o: unknown): o is Record<string, any> => !!o && typeof o === 'obj
 export const fresh = (plan: Plan): State => ({
   start: dateStr(new Date()), days: Array.from({ length: DAYS }, () => [false, false, false]), topics: plan.topics.map(() => true), person: plan.person || '',
   edits: {}, view: 'topic', same: false, ticks: {}, quick: false, focus: true, theme: 'auto', size: 1, remind: ['07:30', '13:00', '21:30'],
-  soft: {}, fav: {}, pos: {}, reflect: {}, cele: {}, round: 1, rounds: [], sumShown: false, check: {},
+  soft: {}, fav: {}, pos: {}, thanks: {}, think: {}, script: {}, reflect: {}, cele: {}, round: 1, rounds: [], sumShown: false, check: {},
   dream: { what: '', why: '' }, future: {}, weeks: {}, close: {}, mood: {},
 });
 
@@ -58,12 +61,13 @@ export function sanitize(plan: Plan, s: unknown): State | null {
   o.remind = Array.isArray(s.remind) && s.remind.length === 3 && s.remind.every((t) => typeof t === 'string' && TIMEFMT.test(t)) ? s.remind.slice() : f.remind;
   o.soft = flags(s.soft, lineKey);
   o.fav = flags(s.fav, lineKey);
-  if (isObj(s.pos)) for (const [d, list] of Object.entries(s.pos)) {
+  for (const k of ['pos', 'thanks', 'think'] as const) for (const [d, list] of Object.entries(isObj(s[k]) ? (s[k] as Record<string, unknown>) : {})) {
     if (!DATEKEY.test(d) || !Array.isArray(list)) continue;
     const good = list.filter((e) => isObj(e) && typeof e.text === 'string' && e.text.trim()).slice(0, 100)
       .map((e): Good => ({ t: e.t === 1 || e.t === 2 ? e.t : 0, text: e.text.trim().slice(0, 140), at: typeof e.at === 'number' ? e.at : 0 }));
-    if (good.length) o.pos[d] = good;
+    if (good.length) o[k][d] = good;
   }
+  if (isObj(s.script)) for (const [d, v] of Object.entries(s.script)) if (DATEKEY.test(d) && typeof v === 'string' && v.trim()) o.script[d] = v.slice(0, STORY);
   if (isObj(s.reflect)) for (const [k, v] of Object.entries(s.reflect)) {
     if (Number(k) >= 0 && Number(k) < DAYS && typeof v === 'string' && v.trim()) o.reflect[Number(k)] = v.slice(0, 400);
   }
@@ -96,11 +100,11 @@ function merge(server: State, local: State): State {
   if (server.start !== local.start) return local;
   const o: State = structuredClone(local);
   o.days = o.days.map((d, i) => d.map((v, j) => v || server.days[i][j]));
-  for (const k of ['ticks', 'fav', 'soft', 'cele', 'edits', 'reflect', 'check', 'future', 'weeks', 'close', 'mood'] as const) o[k] = { ...server[k], ...local[k] } as never;
+  for (const k of ['ticks', 'fav', 'soft', 'cele', 'edits', 'script', 'reflect', 'check', 'future', 'weeks', 'close', 'mood'] as const) o[k] = { ...server[k], ...local[k] } as never;
   o.dream = { what: local.dream.what || server.dream.what, why: local.dream.why || server.dream.why };
-  for (const [day, theirs] of Object.entries(server.pos)) {
-    const mine = o.pos[day] ?? [], seen = new Set(mine.map((e) => `${e.at}|${e.text}`));
-    o.pos[day] = [...theirs.filter((e) => !seen.has(`${e.at}|${e.text}`)), ...mine].sort((a, b) => a.at - b.at).slice(0, 100);
+  for (const k of ['pos', 'thanks', 'think'] as const) for (const [day, theirs] of Object.entries(server[k])) {
+    const mine = o[k][day] ?? [], seen = new Set(mine.map((e) => `${e.at}|${e.text}`));
+    o[k][day] = [...theirs.filter((e) => !seen.has(`${e.at}|${e.text}`)), ...mine].sort((a, b) => a.at - b.at).slice(0, 100);
   }
   return o;
 }

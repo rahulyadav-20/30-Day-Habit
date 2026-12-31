@@ -10,6 +10,7 @@ import {
   autoCheckIn, count, dayDate, defaultText, editKey, isFull, lineNumbers, nowIdx, posOf, posTotal, resumeDay, todayIndex,
 } from './model';
 import { Positive } from './Positive';
+import { Story } from './Story';
 import { TodaysPractice } from './Practice3D';
 import { Voice } from './Voice';
 import { Community } from './Community';
@@ -264,11 +265,17 @@ export function Tracker({ plan }: { plan: Plan }) {
 
           <section data-panel="journal" hidden={tab !== 'journal'}>
             <p className="panel-day">Day {day + 1} · {longDate(dayDate(s, day))}</p>
-            <Positive store={store} day={day} toast={toast} />
+            <Positive kind="thanks" store={store} day={day} toast={toast} />
+            <Positive kind="pos" store={store} day={day} toast={toast} />
+            <Positive kind="think" store={store} day={day} toast={toast} />
+            <Story store={store} day={day} all={() => setSheet('stories')} />
             <div className="group journey">
               <button className="row go" type="button" onClick={() => setSheet('summary')}><span><Ic d="📊" />Summary</span></button>
               <button className="row go" type="button" onClick={() => setSheet('favs')}><span><Ic d="❤️" />Favourite lines</span><span className="val">{Object.keys(s.fav).length}</span></button>
               <button className="row go" type="button" onClick={() => setSheet('journal')}><span><Ic d="🏆" />My wins</span><span className="val">{posTotal(s)}</span></button>
+              <button className="row go" type="button" onClick={() => setSheet('thanks')}><span><Ic d="🙏" />My gratitude</span><span className="val">{Object.values(s.thanks).flat().length}</span></button>
+              <button className="row go" type="button" onClick={() => setSheet('think')}><span><Ic d="🌱" />My positive thoughts</span><span className="val">{Object.values(s.think).flat().length}</span></button>
+              <button className="row go" type="button" onClick={() => setSheet('stories')}><span><Ic d="📜" />My stories</span><span className="val">{Object.keys(s.script).length}</span></button>
             </div>
           </section>
 

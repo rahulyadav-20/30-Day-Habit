@@ -210,7 +210,16 @@ try {
   check('practice mode says every line and checks the morning in', !!(await until(async () => (await rev()).state.days[0][0])));
   await cust.locator('#affs .more:visible').first().click(); await cust.locator('.ln.open .la.fav').click();
   await tab('journal'); await cust.click('button.row:has-text("Favourite lines")'); check('a favourite shows in its list', (await cust.locator('.sheet-list li').count()) === 1); await cust.click('.sheet-x');
-  await cust.fill('#posInput', 'I took a short walk'); await cust.click('.pos-in button');
+  await cust.fill('#posInput', 'I took a short walk'); await cust.click('#pos .pos-in button');
+  await cust.fill('#thanksInput', 'My family'); await cust.click('#thanks .pos-in button');
+  await cust.fill('#thinkInput', 'This feeling will pass'); await cust.click('#think .pos-in button');
+  await cust.fill('#storyInput', 'Today I am so happy because I have a calm home.');
+  check('the journal is by day, not by time', !(await cust.$('.pos-when')));
+  await cust.click('button.row:has-text("My gratitude")'); check('gratitude is kept', (await cust.textContent('.sheet-body')).includes('My family')); await cust.click('.sheet-x');
+  await cust.click('button.row:has-text("My positive thoughts")'); check('a positive thought is kept', (await cust.textContent('.sheet-body')).includes('This feeling will pass')); await cust.click('.sheet-x');
+  await cust.click('button.row:has-text("My stories")'); check('the story is kept', (await cust.textContent('.sheet-body')).includes('I have a calm home')); await cust.click('.sheet-x');
+  await cust.waitForTimeout(1600); await cust.reload(); await cust.waitForSelector('.tabbar'); await tab('journal');
+  check('the journal is still there after opening again', (await cust.inputValue('#storyInput')).includes('calm home') && (await cust.textContent('#thanks')).includes('My family'));
   await cust.click('button.row:has-text("My wins")'); check('positive work shows in the journal', (await cust.textContent('.sheet-body')).includes('I took a short walk')); await cust.click('.sheet-x');
   await cust.click('button.row:has-text("Summary")'); check('the summary opens', (await cust.locator('.sm-t').count()) === 6); await cust.click('.sheet-x');
   await tab('today'); await cust.click('#editBtn'); await cust.locator('#affs textarea:visible').first().fill('I wrote this line myself, {here}.'); await cust.click('#editBtn');
@@ -268,7 +277,9 @@ try {
   await tab('today'); await cust.click('.voice button:has-text("Record my voice")'); await cust.waitForSelector('.voice .rec'); await cust.waitForTimeout(800); await cust.click('.voice .rec');
   await cust.waitForSelector('.voice .vo-main:has-text("My voice")');
   await cust.click('.voice .vo-main:has-text("My voice")'); check('the recording plays', !!(await cust.waitForSelector('.voice button:has-text("Stop")', { timeout: 2000 }).catch(() => null)) || (await cust.locator('.voice .vo-main:has-text("My voice")').count()) === 1);
-  await cust.reload(); await cust.waitForSelector('.ln:visible'); await cust.click('#timeTabs [data-time="0"]');
+  // a recording belongs to one time of day, so go back to the one it was made on
+  const recordedAt = await cust.getAttribute('#timeTabs [aria-pressed="true"]', 'data-time');
+  await cust.reload(); await cust.waitForSelector('.ln:visible'); await cust.click(`#timeTabs [data-time="${recordedAt}"]`);
   check('the recording is still there after a reload', !!(await cust.waitForSelector('.voice .vo-main:has-text("My voice")').catch(() => null)));
   if (shots) { await cust.locator('.voice').scrollIntoViewIfNeeded(); await cust.screenshot({ path: `${shots}/voice.png` }); }
   await cust.click('.voice button:has-text("Delete")'); check('and can be deleted', !!(await cust.waitForSelector('.voice button:has-text("Record my voice")').catch(() => null)));

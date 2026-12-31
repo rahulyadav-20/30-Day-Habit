@@ -2,13 +2,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { HEART, REFRESH, SLOTS } from './content';
 import { CheckChange } from './Check';
+import { LISTS } from './Positive';
 import { ReportActions, ReportBody } from './Report';
 import { favList, labelOf, lineText, posOf, summaryStats } from './model';
 import { trapTab } from './Practice';
 import { DAYS, parseDate, type Store } from './state';
 import { Ic, longDate, speak, speechOK, stopSpeech } from './ui';
 
-export type SheetKind = 'summary' | 'favs' | 'journal' | 'report';
+export type SheetKind = 'summary' | 'favs' | 'journal' | 'thanks' | 'think' | 'stories' | 'report';
 
 export function Sheet({ store, kind, close, nextRound }: { store: Store; kind: SheetKind; close: () => void; nextRound: () => void }) {
   const { plan, state: s } = store, stats = summaryStats(s), favs = favList(plan, s);
@@ -39,8 +40,11 @@ export function Sheet({ store, kind, close, nextRound }: { store: Store; kind: S
   const tile = (value: React.ReactNode, label: string) => <div className="sm-t"><b>{value}</b><span>{label}</span></div>;
   const reflections = Object.keys(s.reflect).map(Number).sort((a, b) => a - b);
   const latest = Array.from({ length: DAYS }, (_, i) => posOf(s, i).map((e) => ({ i, e }))).flat().slice(-5).reverse();
-  const dates = Object.keys(s.pos).sort().reverse(), total = dates.reduce((n, d) => n + s.pos[d].length, 0);
-  const title = { summary: stats.done ? 'Your 30 days' : 'Your journey', favs: 'Favourite lines', journal: 'My wins', report: 'My 30-day report' }[kind];
+  const listKind = kind === 'journal' ? 'pos' : kind === 'thanks' || kind === 'think' ? kind : null;
+  const entries = listKind ? s[listKind] : {};
+  const dates = Object.keys(entries).sort().reverse(), total = dates.reduce((n, d) => n + entries[d].length, 0);
+  const stories = Object.keys(s.script).sort().reverse();
+  const title = { summary: stats.done ? 'Your 30 days' : 'Your journey', favs: 'Favourite lines', journal: 'My wins', thanks: 'My gratitude', think: 'My positive thoughts', stories: 'My stories', report: 'My 30-day report' }[kind];
 
   return (
     <div className="sheet" id="sheet" ref={root} role="dialog" aria-modal="true" aria-labelledby="sheetTitle" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
@@ -60,7 +64,7 @@ export function Sheet({ store, kind, close, nextRound }: { store: Store; kind: S
             {favs.length ? <>{favRows(favs.slice(0, 10), false)}{favs.length > 10 && <p className="lead">+ {favs.length - 10} more in Favourite lines.</p>}</>
               : <div className="sheet-empty">Tap ⋯ on any line, then Add to favourites. The lines you love collect here.</div>}
             <h3>My wins</h3>
-            {latest.length ? <ul className="sheet-list">{latest.map(({ i, e }, n) => <li key={n}><span className="pos-ic"><Ic d={SLOTS[e.t].svg} /></span><div className="sl-main"><p>{e.text}</p><small>Day {i + 1}</small></div></li>)}</ul>
+            {latest.length ? <ul className="sheet-list">{latest.map(({ i, e }, n) => <li key={n}><span className="pos-ic"><Ic d="🏆" /></span><div className="sl-main"><p>{e.text}</p><small>Day {i + 1}</small></div></li>)}</ul>
               : <div className="sheet-empty">Add one win each day. The latest ones show here.</div>}
             {!!reflections.length && <><h3>My reflections</h3><ul className="sheet-list">{reflections.map((i) => <li key={i}><div className="sl-main"><p>{s.reflect[i]}</p><small>Day {i + 1}</small></div></li>)}</ul></>}
             {!!s.rounds.length && <><h3>Earlier rounds</h3><ul className="sheet-list">{s.rounds.map((r, n) => <li key={n}><div className="sl-main"><p>Round {r.round}</p><small>{r.days}/{DAYS} days · {r.checkins} check-ins · {r.pos} wins</small></div></li>)}</ul></>}
@@ -74,10 +78,15 @@ export function Sheet({ store, kind, close, nextRound }: { store: Store; kind: S
             {favRows(favs, true)}
             {speechOK && <button type="button" className="sheet-btn alt" onClick={() => { stopSpeech(); speak(favs.map((f) => lineText(plan, s, f.i, f.c, f.j, f.n))); }}>Listen to my favourites</button>}
           </> : <div className="sheet-empty">No favourites yet. Tap ⋯ on any line, then Add to favourites.</div>)}
-          {kind === 'journal' && (total ? <>
-            <p className="lead">{total}{total === 1 ? ' win' : ' wins'} on {dates.length}{dates.length === 1 ? ' day.' : ' days.'}</p>
-            {dates.map((d) => <div key={d}><div className="j-date">{longDate(parseDate(d))}</div><ul className="sheet-list">{s.pos[d].map((e, n) => <li key={n}><span className="pos-ic"><Ic d={SLOTS[e.t].svg} /></span><div className="sl-main"><p>{e.text}</p></div></li>).reverse()}</ul></div>)}
-          </> : <div className="sheet-empty">Nothing here yet. Add one win each day, and it collects here.</div>)}
+          {listKind && (total ? <>
+            <p className="lead">{total} written on {dates.length}{dates.length === 1 ? ' day.' : ' days.'}</p>
+            {dates.map((d) => <div key={d}><div className="j-date">{longDate(parseDate(d))}</div><ul className="sheet-list">{entries[d].map((e, n) => <li key={n}><span className="pos-ic"><Ic d={LISTS[listKind].icon} /></span><div className="sl-main"><p>{e.text}</p></div></li>).reverse()}</ul></div>)}
+          </> : <div className="sheet-empty">Nothing here yet. What you write each day collects here.</div>)}
+          {kind === 'stories' && (stories.length ? stories.map((d) => <div key={d}>
+            <div className="j-date">{longDate(parseDate(d))}</div>
+            <p className="story-text">{s.script[d]}</p>
+            <button type="button" className="link" onClick={() => { if (window.confirm('Delete this story? This cannot be undone.')) store.update((n) => { delete n.script[d]; }); }}>Delete</button>
+          </div>) : <div className="sheet-empty">No stories yet. Write your first one in the Journal.</div>)}
         </div>
       </div>
     </div>

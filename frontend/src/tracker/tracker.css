@@ -1004,3 +1004,9 @@ html[data-time="2"] .how { background: radial-gradient(120% 90% at 50% 8%, #5a4a
   .dream .dr-scale button { width: 42px; height: 42px; }
   .tabbar { padding-left: 2px; padding-right: 2px; } .tabbar button { font-size: 10.5px; }
 }
+
+/* My story */
+.story textarea { display: block; width: 100%; padding: 14px; border: 0; border-radius: 14px; background: var(--press); color: inherit; font: inherit; font-size: calc(17px * var(--fs)); line-height: 1.5; resize: vertical; outline: none; }
+.story textarea:focus-visible { box-shadow: 0 0 0 2px var(--green); }
+.story > .link { margin-top: 10px; }
+.story-text { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
