@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { prices, programs, programSlugs, type Currency, type ProgramSlug } from '@shared/config';
-import { parseEnquiry, whatsappNumber } from '@shared/forms';
+import { genders, parseEnquiry, whatsappNumber, type Gender } from '@shared/forms';
 import { tones } from '@shared/tones';
 import { api, useLoad } from '../api';
 import { Loading, Page } from '../components/Page';
@@ -11,8 +11,8 @@ import { SendWhatsApp, loginText } from './shared';
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
 const suggest = () => Array.from(crypto.getRandomValues(new Uint32Array(12)), (n) => LETTERS[n % LETTERS.length]).join('');
 
-type Draft = { name: string; userId: string; phone: string; personName: string; situation: string; goal: string; struggle: string; };
-const EMPTY: Draft = { name: '', userId: '', phone: '', personName: '', situation: '', goal: '', struggle: '' };
+type Draft = { name: string; userId: string; phone: string; personName: string; situation: string; goal: string; struggle: string; gender: Gender; };
+const EMPTY: Draft = { name: '', userId: '', phone: '', personName: '', situation: '', goal: '', struggle: '', gender: '' };
 
 /** What the form starts with, read from a message so nothing is typed twice. */
 function fromMessage(text: string, name = '', contact = '') {
@@ -22,6 +22,7 @@ function fromMessage(text: string, name = '', contact = '') {
     name: who.slice(0, 40), userId: id && `${id}${10 + (crypto.getRandomValues(new Uint8Array(1))[0] % 90)}`,
     phone: whatsappNumber(contact) ?? p.phone, personName: p.person.slice(0, 40),
     situation: (p.details || text.trim()).slice(0, 1500), goal: p.goal.slice(0, 500), struggle: p.struggle.slice(0, 500),
+    gender: p.gender,
   };
   return { draft, program: p.slug };
 }
@@ -53,7 +54,7 @@ export function NewCustomer() {
       const userId = v('userId').trim().toLowerCase();
       const { id } = await api('/admin/customers', 'POST', {
         userId, password, program, currency, amount: Math.round(Number(v('amount')) * 100), adult: f.has('adult'), phone: v('phone'),
-        answers: { name: v('name'), personName: v('personName'), situation: v('situation'), goal: v('goal'), struggle: v('struggle'), tone: v('tone') },
+        answers: { name: v('name'), personName: v('personName'), situation: v('situation'), goal: v('goal'), struggle: v('struggle'), tone: v('tone'), gender: v('gender') },
       });
       setLogin({ id, userId, password, phone: whatsappNumber(v('phone')) });
     } catch (err) { setError((err as Error).message); setFields((err as { fields?: Record<string, string> }).fields ?? {}); }
@@ -100,6 +101,7 @@ export function NewCustomer() {
         <fieldset className="card"><legend>2. Their story</legend>
         <label className="field"><span>Program</span><select name="program" value={program} onChange={(e) => setProgram(e.target.value as ProgramSlug)}>{programSlugs.map((s) => <option key={s} value={s}>{programs[s].name}</option>)}</select></label>
         <label className="field"><span>Customer’s first name</span><input name="name" defaultValue={draft.name} required maxLength={40} {...bad('name')} />{err('name')}</label>
+        <label className="field"><span>Gender</span><select name="gender" defaultValue={draft.gender} required><option value="" disabled>Choose…</option>{Object.entries(genders).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
         {program === 'sp' && <label className="field"><span>Their person’s first name</span><input name="personName" defaultValue={draft.personName} required maxLength={40} {...bad('personName')} />{err('personName')}</label>}
         {text('situation', p.situationLabel, 5, 20, 1500, p.situationHint)}
         {text('goal', 'How do they want to feel after 30 days?', 2, 5, 500)}

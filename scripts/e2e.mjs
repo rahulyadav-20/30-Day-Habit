@@ -25,6 +25,12 @@ const app = spawn('node', ['--import', 'tsx', 'src/server.ts'], { cwd: 'backend'
 app.stdout.on('data', (d) => (log += d)); app.stderr.on('data', (d) => (log += d));
 // a pretend microphone, so that recording can be tested
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+// anything a page was not allowed to load shows up in its console
+const blocked = [];
+const watch = (p) => p.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) blocked.push(m.text().slice(0, 200)); });
+const openContext = browser.newContext.bind(browser), openPage = browser.newPage.bind(browser);
+browser.newContext = async (o) => { const c = await openContext(o); c.on('page', watch); return c; };
+browser.newPage = async (o) => { const p = await openPage(o); watch(p); return p; };
 const uid = (n) => `${n}-${run}`, PASSWORD = 'test-pass-2345';
 
 // waits until a page has its data
@@ -123,7 +129,7 @@ try {
   const admin = await signIn(mail('admin'), adminPassword); check('admin lands on the dashboard', admin.url() === site + '/admin');
   await admin.goto(site + '/admin/new'); await ready(admin);
   for (const [k, v] of Object.entries({ userId: uid('sp'), password: PASSWORD, name: 'Asha', personName: 'Sam', situation: 'We met last year and now we rarely talk.', goal: 'Feel calm', struggle: 'Waiting for replies' })) await admin.fill(`[name=${k}]`, v);
-  await admin.check('[name=adult]'); if (shots) await admin.screenshot({ path: `${shots}/new.png`, fullPage: true });
+  await admin.selectOption('[name=gender]', 'female'); await admin.check('[name=adult]'); if (shots) await admin.screenshot({ path: `${shots}/new.png`, fullPage: true });
   await admin.click('main form .btn'); await admin.waitForSelector('pre.login');
   check('admin is shown the sign-in details', (await admin.textContent('pre.login')).includes(PASSWORD));
   check('a new plan waits for the admin', (await orderOf(uid('sp'))).status === 'paid');
@@ -349,6 +355,44 @@ try {
   check('an unknown email gets the same answer, and no mail', nobody.status === 200 && !(await (await fetch(`${inbox}/search?query=${encodeURIComponent('to:' + mail('nobody'))}`)).json()).messages?.length);
   await lost.close();
 
+  // ---- staying signed in
+  const sign = async () => (await fetch(site + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: person, password: 'brand-new-pass-77' }) })).headers.getSetCookie();
+  const onPhone = await sign(), laptop = await sign(), jar = (c) => c.map((x) => x.split(';')[0]).join('; ');
+  check('the sign-in cookie lasts for months and pages cannot read it', /Max-Age=\d{7,}/.test(onPhone[0]) && /HttpOnly/i.test(onPhone[0]), onPhone[0]?.replace(/=[^;]+/, '='));
+  await fetch(site + '/api/auth/logout', { method: 'POST', headers: { cookie: jar(laptop) } });
+  check('signing out on one device keeps the other signed in', (await fetch(site + '/api/account/orders', { headers: { cookie: jar(onPhone) } })).status === 200);
+  const back = await browser.newPage(); await back.goto(site + '/login'); await back.fill('[name=userId]', person); await back.fill('[name=password]', 'brand-new-pass-77'); await back.click('main form .btn'); await back.waitForURL('**/my-plan');
+  await back.goto(site + '/login'); await back.waitForURL('**/my-plan');
+  check('a signed-in person is not asked to sign in again', back.url().endsWith('/my-plan'));
+  await back.close();
+
+  // ---- monthly: after 35 days the plan is switched off, and nothing is deleted
+  const mine = async () => (await (await fetch(site + '/api/account/orders', { headers: { cookie: jar(onPhone) } })).json()).orders[0];
+  const openPlan = async (planId) => (await fetch(`${site}/api/plan/${planId}`, { headers: { cookie: jar(onPhone) } })).status;
+  const orderId = (await db.from('orders').select('id').eq('email', person).single()).data.id;
+  for (const step of ['fill', 'approve']) await admin.evaluate(async (u) => (await fetch(u, { method: 'POST' })).json(), `/api/admin/orders/${orderId}/${step}`);
+  const before = await mine();
+  check('a new plan is open for 35 days', !before.ended && (await openPlan(before.planId)) === 200 && Math.abs(Date.parse(before.endsAt) - Date.now() - 35 * 864e5) < 36e5);
+  await db.from('orders').update({ delivered_at: new Date(Date.now() - 36 * 864e5).toISOString() }).eq('email', person);
+  const late = await mine();
+  const board = (await fetch(`${site}/api/chat/${before.planId}`, { headers: { cookie: jar(onPhone) } })).status;
+  check('after 35 days the plan and community are closed', late.ended && (await openPlan(before.planId)) === 404 && board === 404);
+  const kept = (await db.from('orders').select('answers, plans(days)').eq('email', person).single()).data;
+  check('the answers and the lines are still there', !!kept.answers?.name && Object.keys([kept.plans].flat()[0].days).length === 30);
+  const ended = await browser.newPage(); await ended.goto(site + '/login'); await ended.fill('[name=userId]', person); await ended.fill('[name=password]', 'brand-new-pass-77'); await ended.click('main form .btn');
+  await ended.waitForSelector('text=This plan ended'); check('the customer is told it ended', !(await ended.$('text=Open my tracker'))); await ended.close();
+  const due = await admin.evaluate(async () => (await (await fetch('/api/admin/today')).json()).due);
+  check('the dashboard lists who is due', due.some((p) => p.userId === person && p.ended));
+  check('the owner can renew it', (await admin.evaluate(async (i) => (await (await fetch(`/api/admin/orders/${i}/renew`, { method: 'POST' })).json()).ok, orderId)) === true);
+  check('after renewal the same plan opens again', !(await mine()).ended && (await openPlan(before.planId)) === 200);
+
+  // ---- what search engines and browsers get
+  const get = (p) => fetch(site + p);
+  check('a wrong address answers "not found"', (await get('/no-such-page')).status === 404 && (await get('/programs/nothing')).status === 404 && (await get('/programs/money')).status === 200);
+  check('there is a robots file and a sitemap', (await (await get('/robots.txt')).text()).includes('Sitemap:') && (await (await get('/sitemap.xml')).text()).includes('/programs/money</loc>'));
+  check('pages say what they may load', ((await get('/')).headers.get('content-security-policy') ?? '').includes("default-src 'self'"));
+  check('nothing on any page was blocked by that rule', !blocked.length, blocked.slice(0, 3).join(' | '));
+
   // ---- new password, then delete
   await admin.goto(`${site}/admin/${sp.id}`); await ready(admin);
   await admin.click('text=New password'); await admin.waitForSelector('[role=status]');
@@ -363,12 +407,12 @@ try {
   await admin.goto(site + '/admin'); await ready(admin); if (shots) await admin.screenshot({ path: `${shots}/dashboard.png` });
 
   // ---- contact form and blog
-  await visitor.goto(site + '/contact'); await visitor.fill('[name=name]', 'Asha'); await visitor.fill('[name=contact]', mail('visitor')); await visitor.check('.choices input[value=Love]'); await visitor.fill('[name=a1]', 'I would like a calm mind plan.'); await visitor.check('[name=adult]');
+  await visitor.goto(site + '/contact'); await visitor.fill('[name=name]', 'Asha'); await visitor.fill('[name=contact]', mail('visitor')); await visitor.check('[name=gender][value=female]'); await visitor.check('.choices input[value=Love]'); await visitor.fill('[name=a1]', 'I would like a calm mind plan.'); await visitor.check('[name=adult]');
   await visitor.click('button[value=message]'); await visitor.waitForSelector('text=Message sent');
   // each program has its own questions, and WhatsApp opens with the answers written out
   await visitor.goto(site + '/programs/money'); await visitor.waitForSelector('.enquiry');
   await visitor.evaluate(() => { window.open = (url) => { window.opened = url; return null; }; });
-  await visitor.fill('.enquiry [name=name]', 'Asha'); await visitor.check('.choices input[value=Job]'); await visitor.fill('.enquiry [name=a1]', 'Save every month'); await visitor.fill('.enquiry [name=a2]', 'Bills & rent'); await visitor.check('.enquiry [name=adult]');
+  await visitor.fill('.enquiry [name=name]', 'Asha'); await visitor.check('[name=gender][value=male]'); await visitor.check('.choices input[value=Job]'); await visitor.fill('.enquiry [name=a1]', 'Save every month'); await visitor.fill('.enquiry [name=a2]', 'Bills & rent'); await visitor.check('.enquiry [name=adult]');
   await visitor.click('button[value=whatsapp]');
   const link = new URL(await visitor.evaluate(() => window.opened));
   check('the money form opens WhatsApp with the filled message', link.pathname === '/918850819170' && link.searchParams.get('text').includes('Manifest money') && link.searchParams.get('text').includes('Bills & rent'), link.href);
@@ -384,7 +428,7 @@ try {
   await admin.click('article:has-text("Asha") >> text=Create customer'); await ready(admin);
   check('a message fills the new customer form', (await admin.inputValue('[name=name]')) === 'Asha' && (await admin.inputValue('[name=userId]')).startsWith('asha') && (await admin.inputValue('[name=situation]')).includes('Love'));
   await admin.selectOption('[name=program]', 'calm'); await admin.fill('[name=userId]', uid('msg')); await admin.fill('[name=phone]', '98765 43210');
-  await admin.fill('[name=goal]', 'Feel calm'); await admin.fill('[name=struggle]', 'Busy mind'); await admin.check('[name=adult]');
+  await admin.fill('[name=goal]', 'Feel calm'); check('their gender comes with the message', (await admin.inputValue('[name=gender]')) === 'female'); await admin.fill('[name=struggle]', 'Busy mind'); await admin.check('[name=adult]');
   await admin.click('main form.wide-form > .btn'); await admin.waitForSelector('pre.login');
   const send = new URL(await admin.locator('a.whatsapp').getAttribute('href'));
   check('the sign-in can be sent on WhatsApp in one tap', send.pathname === '/919876543210' && send.searchParams.get('text').includes(uid('msg')) && /Password: \S{8,}/.test(send.searchParams.get('text')), send.href);

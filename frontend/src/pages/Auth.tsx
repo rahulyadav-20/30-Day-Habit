@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../api';
 import { Icon } from '../components/Icon';
@@ -9,6 +9,12 @@ export function Login() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [forgot, setForgot] = useState(false);
+  // Someone already signed in on this device goes straight to their page.
+  useEffect(() => {
+    let here = true;
+    api('/auth/me').then((me) => { if (here && me.signedIn) go(me.admin ? '/admin' : '/my-plan', { replace: true }); }, () => {});
+    return () => { here = false; };
+  }, [go]);
   async function send(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy(true); setProblem('');
     const f = new FormData(e.currentTarget);

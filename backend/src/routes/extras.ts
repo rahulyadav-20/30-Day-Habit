@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import express, { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { requireUser, serviceClient, underLimit, userClient } from '../lib/supabase';
+import { isRunning } from '../lib/monthly';
 import { CHAT_MAX, winProblem } from '../lib/wall';
 
 export const extraRoutes = Router();
@@ -16,7 +17,7 @@ async function ownPlanId(req: Request, res: Response) {
   const id = String(req.params.plan);
   if (!isId(id)) return null;
   const { data } = await userClient(req, res).from('plans').select('id').eq('id', id).maybeSingle();
-  return data ? id : null;
+  return data && (await isRunning(id)) ? id : null;
 }
 const private_ = (res: Response) => res.set('Cache-Control', 'private, no-store');
 

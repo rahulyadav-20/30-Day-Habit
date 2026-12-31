@@ -988,3 +988,19 @@ html[data-time="2"] .how { background: radial-gradient(120% 90% at 50% 8%, #5a4a
 .chat form button:disabled { opacity: .5; cursor: default; }
 .chat > p:last-child { margin: 10px 0 0; }
 .chat-msg:focus-visible, .chat form button:focus-visible, .chat input:focus-visible, .chat-act:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* phones: nothing may be wider than the screen */
+.dream, .community { grid-template-columns: minmax(0, 1fr); }
+.time-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cm-kind button { min-width: 0; }
+@media (pointer: coarse) {
+  .pos-when button, .idea { min-height: 40px; }
+  .more { position: relative; } .more::after { content: ''; position: absolute; inset: -8px; }
+}
+@media (max-width: 374px) {
+  .time-tabs, .pos-when { border-radius: 20px; }
+  .time-tabs button, .pos-when button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 2px; border-radius: 16px; font-size: 12.5px; }
+  .pos-when { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-self: stretch; }
+  .dream .dr-scale button { width: 42px; height: 42px; }
+  .tabbar { padding-left: 2px; padding-right: 2px; } .tabbar button { font-size: 10.5px; }
+}

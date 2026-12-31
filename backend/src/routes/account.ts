@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { passwordSchema, toEmail, toUserId } from '../lib/accounts';
 import { distDir, env, isAdminEmail } from '../lib/env';
 import { currentUser, requireUser, serviceClient, underLimit, userClient } from '../lib/supabase';
+import { hasEnded, isRunning, planEnds } from '../lib/monthly';
 import { trackerPlan } from '../lib/tracker';
 import type { ProgramSlug } from '../shared/config';
 
@@ -14,7 +15,7 @@ const isId = (s: unknown): s is string => z.uuid().safeParse(s).success;
 
 accountRoutes.get('/auth/me', async (req, res) => {
   const user = await currentUser(req, res);
-  res.json({ admin: isAdminEmail(user?.email) });
+  res.json({ admin: isAdminEmail(user?.email), signedIn: !!user });
 });
 
 accountRoutes.post('/auth/login', json, async (req, res) => {
@@ -55,18 +56,21 @@ accountRoutes.post('/auth/reset', json, async (req, res) => {
 });
 
 accountRoutes.post('/auth/logout', async (req, res) => {
-  await userClient(req, res).auth.signOut();
+  await userClient(req, res).auth.signOut({ scope: 'local' }); // this device only; others stay signed in
   res.json({ ok: true });
 });
 
 accountRoutes.get('/account/orders', requireUser, async (req, res) => {
   const db = userClient(req, res);
   const [orders, plans] = await Promise.all([
-    db.from('orders').select('id, program, status, created_at').order('created_at', { ascending: false }),
+    db.from('orders').select('id, program, status, created_at, delivered_at').order('created_at', { ascending: false }),
     db.from('plans').select('id, order_id'),
   ]);
   if (orders.error || plans.error) throw orders.error ?? plans.error;
-  res.json({ userId: toUserId(res.locals.user.email), orders: orders.data.map((o) => ({ ...o, planId: plans.data.find((p) => p.order_id === o.id)?.id ?? null })) });
+  res.json({ userId: toUserId(res.locals.user.email), orders: orders.data.map(({ delivered_at, ...o }) => {
+    const endsAt = planEnds(res.locals.user.email, delivered_at);
+    return { ...o, endsAt, ended: hasEnded(endsAt), planId: plans.data.find((p) => p.order_id === o.id)?.id ?? null };
+  }) });
 });
 
 accountRoutes.delete('/account/orders/:id', requireUser, json, async (req, res) => {
@@ -85,7 +89,7 @@ accountRoutes.delete('/account/orders/:id', requireUser, json, async (req, res) 
 accountRoutes.get('/progress/:id', requireUser, async (req, res) => {
   if (!isId(req.params.id)) return void res.status(404).json({ error: 'Not found' });
   const { data } = await userClient(req, res).from('progress').select('state, rev').eq('plan_id', req.params.id).maybeSingle();
-  if (data) res.json(data); else res.status(404).json({ error: 'Not found' });
+  if (data && (await isRunning(req.params.id))) res.json(data); else res.status(404).json({ error: 'Not found' });
 });
 
 const bodySchema = z.object({ rev: z.number().int().min(0), state: z.record(z.string(), z.unknown()) });
@@ -98,6 +102,8 @@ accountRoutes.put('/progress/:id', requireUser, express.text({ type: '*/*', limi
   if (!isId(id) || !body.success) return void res.status(400).json({ error: 'Bad request' });
   const db = userClient(req, res);
   const { rev, state } = body.data;
+  // An ended plan takes no changes. They stay on the device and are saved after renewal.
+  if (!(await isRunning(id))) return void res.status(404).json({ error: 'This plan has ended.' });
 
   // Saves only when this device has seen the latest version. Otherwise it gets that version to merge.
   const saved = rev === 0
@@ -114,7 +120,7 @@ async function ownPlan(req: Request, res: Response) {
   const id = String(req.params.id);
   if (!isId(id)) return null;
   const { data: plan } = await userClient(req, res).from('plans').select('id, order_id, days, progress(state, rev)').eq('id', id).maybeSingle();
-  if (!plan) return null;
+  if (!plan || !(await isRunning(plan.id))) return null;
   // Ownership was just proven by the query above; the name lives in a column customers cannot read directly.
   const { data: order } = await serviceClient().from('orders').select('program, answers').eq('id', plan.order_id).single();
   if (!order) return null;

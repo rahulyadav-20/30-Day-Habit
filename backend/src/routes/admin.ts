@@ -10,6 +10,7 @@ import { DAYS, findProblems, perTime, readyPlans, type Day, type Days } from '..
 import { quickScreen } from '../lib/safety';
 import { requireAdmin, serviceClient } from '../lib/supabase';
 import { progressSummary } from '../lib/tracker';
+import { hasEnded, PLAN_DAYS, planEnds, renewedFrom } from '../lib/monthly';
 import { programSlugs, type ProgramSlug } from '../shared/config';
 
 export const adminRoutes = Router();
@@ -29,7 +30,7 @@ async function paidOrders() {
     rows.push(...data);
     if (data.length < 1000) break;
   }
-  return rows.map(({ email, ...o }) => ({ ...o, userId: toUserId(email) }));
+  return rows.map(({ email, ...o }) => ({ ...o, userId: toUserId(email), ended: hasEnded(planEnds(email, o.delivered_at)) }));
 }
 
 adminRoutes.get('/overview', async (_req, res) => {
@@ -90,7 +91,7 @@ adminRoutes.get('/orders/:id', async (req, res) => {
   if (!o) return void res.status(404).json({ error: 'Not found' });
   const { order, days } = o;
   res.json({
-    id: order.id, userId: toUserId(order.email), phone: order.phone, program: order.program, status: order.status, answers: order.answers, draftError: order.draft_error,
+    id: order.id, endsAt: planEnds(order.email, order.delivered_at), ended: hasEnded(planEnds(order.email, order.delivered_at)), userId: toUserId(order.email), phone: order.phone, program: order.program, status: order.status, answers: order.answers, draftError: order.draft_error,
     per: perTime(o.program), warning: order.safety_unchecked, writing: order.status === 'drafting' && !!order.draft_lease,
     days: Array.from({ length: DAYS }, (_, i) => ({ day: i, theme: readyPlans[o.program].parts.map((x) => x.titles[i]).join(' · '), lines: days[String(i)]?.flat() ?? null })),
   });
@@ -180,6 +181,12 @@ async function approve({ db, order, program, days }: Loaded): Promise<Result> {
 
 const actions: Record<string, (o: Loaded) => Promise<Result>> = {
   approve,
+  // another month: only the date changes, so their lines, ticks and journal stay
+  renew: async ({ db, order }) => {
+    if (order.status !== 'delivered') return { ok: false, message: 'Only a delivered plan can be renewed.' };
+    const { error } = await db.from('orders').update({ delivered_at: renewedFrom(order.delivered_at) }).eq('id', order.id);
+    return error ? { ok: false, message: 'Could not renew. Please try again.' } : { ok: true, message: `Renewed for ${PLAN_DAYS} days.` };
+  },
   fill,
   continue: async ({ db, order }) => {
     await db.from('orders').update({ draft_attempts: 0 }).eq('id', order.id).in('status', ['paid', 'drafting']);
@@ -335,7 +342,8 @@ adminRoutes.get('/progress', async (req, res) => {
 // ---- who needs a message today: delivered plans never opened, and ones left for three days or more
 const QUIET_DAYS = 3;
 adminRoutes.get('/today', async (_req, res) => {
-  const notStarted = [], stopped = [];
+  const notStarted = [], stopped = [], due = [];
+  const SOON = 5 * 864e5, LONG_AGO = 30 * 864e5; // ending within 5 days, or ended in the last 30
   for (let from = 0; ; from += 1000) {
     const { data, error } = await serviceClient().from('orders')
       .select('id, email, phone, program, delivered_at, name:answers->>name, plans(progress(ticks:state->ticks, days:state->days, round:state->round, updated_at))')
@@ -344,6 +352,9 @@ adminRoutes.get('/today', async (_req, res) => {
     for (const o of data) {
       const userId = toUserId(o.email);
       if (isAdminEmail(userId)) continue;
+      const ends = planEnds(o.email, o.delivered_at), left = ends ? Date.parse(ends) - Date.now() : Infinity;
+      if (left <= SOON && left > -LONG_AGO) due.push({ id: o.id, userId, name: o.name, phone: o.phone as string | null, program: o.program, since: ends, ended: left <= 0 });
+      if (hasEnded(ends)) continue; // a closed plan needs renewing, not a reminder to practise
       const p = one(one(o.plans as any)?.progress) as { ticks: unknown; days: unknown; round: unknown; updated_at: string } | null;
       const checkins = Array.isArray(p?.days) ? p.days.flat().filter(Boolean).length : 0;
       const { done, lines } = progressSummary({ ticks: p?.ticks });
@@ -355,7 +366,8 @@ adminRoutes.get('/today', async (_req, res) => {
   }
   // the longest quiet come first
   stopped.sort((a, b) => a.since.localeCompare(b.since));
-  res.json({ notStarted, stopped });
+  due.sort((a, b) => a.since!.localeCompare(b.since!));
+  res.json({ notStarted, stopped, due });
 });
 
 // ---- the community: nothing is shown to other customers until it is allowed here

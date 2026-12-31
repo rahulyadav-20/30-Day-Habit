@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { business } from '@shared/config';
-import { enquiryText, forms, generalForm, programName, whatsappLink } from '@shared/forms';
+import { enquiryText, forms, genders, generalForm, programName, whatsappLink, type Gender } from '@shared/forms';
 import type { ProgramSlug } from '@shared/config';
 import { hinglishReady, languages } from '@shared/languages';
 import { api } from '../api';
@@ -12,12 +12,13 @@ export function EnquiryForm({ slug }: { slug: ProgramSlug | '' }) {
   const [name, setName] = useState(''), [contact, setContact] = useState('');
   // answers are kept per program, so switching between programs loses nothing
   const [all, setAll] = useState<Record<string, string>>({});
+  const [gender, setGender] = useState<Gender>('');
   const [language, setLanguage] = useState<string>(languages.en);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState('');
   const [problem, setProblem] = useState('');
   const answers = form.questions.map((_, i) => all[`${slug}.${i}`] ?? '');
-  const text = enquiryText(slug, name, answers, hinglishReady ? language : undefined);
+  const text = enquiryText(slug, name, answers, hinglishReady ? language : undefined, gender);
 
   async function send(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault(); setProblem('');
@@ -42,6 +43,10 @@ export function EnquiryForm({ slug }: { slug: ProgramSlug | '' }) {
     <form className="enquiry" onSubmit={send}>
       <header><small>{programName(slug)}</small><h2>{form.title}</h2></header>
       <label className="field"><span>Your name</span><input value={name} onChange={(e) => setName(e.target.value)} name="name" required maxLength={60} autoComplete="name" /></label>
+      <fieldset className="field">
+        <legend><span>Gender</span></legend>
+        <div className="choices">{Object.entries(genders).map(([k, label]) => <label key={k}><input type="radio" name="gender" value={k} checked={gender === k} required onChange={() => setGender(k as Gender)} /><span>{label}</span></label>)}</div>
+      </fieldset>
       {form.questions.map((q, i) => {
         const id = `${slug}.${i}`, value = answers[i], set = (v: string) => setAll((a) => ({ ...a, [id]: v }));
         const title = <span>{q.label}{q.optional && <em> (optional)</em>}</span>;

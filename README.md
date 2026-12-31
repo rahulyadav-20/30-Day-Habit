@@ -75,3 +75,13 @@ npm run test:e2e    # full journey; needs the local database and Google Chrome
 ## About me
 
 Edit `about` in `backend/src/shared/config.ts`. Save your photo as `frontend/public/me.jpg` (square), then build again.
+
+## Backup
+
+Once a week, open Docker Desktop and double-click `scripts/backup.command`. The first time, it asks for the Session pooler address (Supabase, Connect). Each time, it asks for the database password. Copies are saved in `ThirtyDays-backups` in your home folder. They hold customers' private writing and sign-ins, so never share them or put them on GitHub.
+
+To put a copy back, make a new Supabase project, then run `1-website.sql` and after it `2-sign-ins.sql` with `psql`. "schema public already exists" is expected.
+
+## Monthly plans
+
+A plan works for 35 days from approval. Then it closes and nothing is deleted. When the customer pays again, open their plan in the admin panel and press **Continue for next month** (the Dashboard lists who is due). The admin’s own plan never closes.

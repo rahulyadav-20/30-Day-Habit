@@ -104,3 +104,12 @@ describe('free affirmations on the website', () => {
     expect(new Set(all).size).toBe(all.length);
   });
 });
+
+describe('gender in the form', () => {
+  it('travels with the message and is read back, outside the story', () => {
+    const p = parseEnquiry(enquiryText('calm', 'Asha', ['At night', 'Work'], undefined, 'female'));
+    expect(p.gender).toBe('female');
+    expect(p.details).not.toContain('Gender');
+    expect(parseEnquiry(enquiryText('calm', 'Asha', ['At night'])).gender).toBe('');
+  });
+});

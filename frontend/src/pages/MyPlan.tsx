@@ -14,7 +14,8 @@ function clearPlanCopies(everything: boolean) {
   } catch { /* storage is blocked, so nothing was kept */ }
 }
 
-type Data = { userId: string; orders: { id: string; program: ProgramSlug; status: string; planId: string | null }[] };
+type Data = { userId: string; orders: { id: string; program: ProgramSlug; status: string; planId: string | null; endsAt: string | null; ended: boolean }[] };
+const date = (s: string) => new Date(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
 
 export function MyPlan() {
   const { data, error, reload } = useLoad<Data>('/account/orders');
@@ -42,7 +43,8 @@ export function MyPlan() {
             <h2><i className="dot" />{p.name}</h2>
             {o.status === 'refunded' ? <p>This order was refunded.</p>
               : o.status !== 'delivered' ? <p>Your plan is being prepared. I will tell you when it is ready.</p>
-              : o.planId ? <><p>Your 30 days are ready.</p><a className="btn" href={`/my-plan/${o.planId}`}>Open my tracker</a></>
+              : o.planId && o.ended ? <><p>This plan ended on {date(o.endsAt!)}. Your writing and progress are saved.</p><Link className="btn" to="/contact">Message me to renew</Link></>
+              : o.planId ? <><p>Your 30 days are ready.{o.endsAt && ` Open until ${date(o.endsAt)}.`}</p><a className="btn" href={`/my-plan/${o.planId}`}>Open my tracker</a></>
               : <p>You deleted this plan and your answers.</p>}
             {(o.planId || o.status === 'refunded') && (
               <details><summary>Delete my data</summary>

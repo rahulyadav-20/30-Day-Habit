@@ -109,10 +109,14 @@ export const forms: Record<ProgramSlug, EnquiryForm> = {
   },
 };
 
+export const genders = { male: 'Male', female: 'Female' } as const;
+export type Gender = keyof typeof genders | '';
+
 /** The message the customer sends. Questions left empty are not included. */
-export function enquiryText(slug: ProgramSlug | '', name: string, answers: string[], language?: string) {
+export function enquiryText(slug: ProgramSlug | '', name: string, answers: string[], language?: string, gender?: Gender) {
   const form = slug ? forms[slug] : generalForm;
   const lines = form.questions.flatMap((q, i) => (answers[i]?.trim() ? [`• ${q.label.replace(/\?$/, '')}: ${answers[i].trim()}`] : []));
+  if (gender) lines.unshift(`• Gender: ${genders[gender]}`);
   if (language) lines.push(`• Language: ${language}`);
   return [`Hi, I am ${name.trim() || '...'}. ${form.opening}`, lines.join('\n'), 'I am 18 or older.'].filter(Boolean).join('\n\n');
 }
@@ -141,8 +145,9 @@ export function parseEnquiry(text: string) {
     name: /Hi, I am (?!\.\.\.)([^.\n]{1,40})\./.exec(text)?.[1].trim() ?? '',
     slug,
     person: pick(/their first name/i),
+    gender: ({ male: 'male', female: 'female' } as Record<string, Gender>)[pick(/^gender$/i).toLowerCase()] ?? ('' as Gender),
     // the person's name is kept out of the story, which is used for writing
-    details: answers.filter((a) => !/their first name|^language$/i.test(a.label)).map((a) => `${a.label}: ${a.value}`).join('\n'),
+    details: answers.filter((a) => !/their first name|^language$|^gender$/i.test(a.label)).map((a) => `${a.label}: ${a.value}`).join('\n'),
     language: (/hinglish/i.test(pick(/^language$/i)) ? 'hinglish' : 'en') as Lang,
     goal: pick(GOAL),
     struggle: pick(HARD),

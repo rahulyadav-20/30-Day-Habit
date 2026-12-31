@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { programs, type ProgramSlug } from '@shared/config';
+import { genders } from '@shared/forms';
 import { tones } from '@shared/tones';
 import { api, useLoad } from '../api';
 import { Loading, Page } from '../components/Page';
-import { SendWhatsApp, loginText } from './shared';
+import { SendWhatsApp, loginText, when } from './shared';
 
 type Result = { ok: boolean; message: string; lines?: string[] };
 type DayRow = { day: number; theme: string; lines: string[] | null };
-type Order = { id: string; userId: string; phone: string | null; program: ProgramSlug; status: string; answers: { name: string; personName: string; situation: string; goal: string; struggle: string; tone: keyof typeof tones; personal?: string[][] } | null; draftError: string | null; warning: boolean; writing: boolean; per: number; days: DayRow[] };
+type Order = { id: string; userId: string; phone: string | null; program: ProgramSlug; status: string; endsAt: string | null; ended: boolean; answers: { name: string; personName: string; gender?: keyof typeof genders | ''; situation: string; goal: string; struggle: string; tone: keyof typeof tones; personal?: string[][] } | null; draftError: string | null; warning: boolean; writing: boolean; per: number; days: DayRow[] };
 const SLOTS = ['Morning', 'Afternoon', 'Night'];
 const call = (path: string, method: string, body?: unknown) => api<Result>(path, method, body).catch((e) => ({ ok: false, message: e.message } as Result));
 
@@ -44,6 +45,10 @@ export function Review() {
       {o.warning && <p className="alert">This story has words that can mean someone is in danger. Speak with the customer before you continue.</p>}
       <div className="actions">
         <span>User ID: <b>{o.userId}</b></span>
+        {status === 'delivered' && o.endsAt && <>
+          <span className={o.ended ? 'bad' : undefined}>{o.ended ? 'Ended' : 'Ends'} on <b>{when(o.endsAt)}</b></span>
+          <button className="btn small quiet" disabled={busy} onClick={() => window.confirm('Has the customer paid for another month?') && run('renew')}>Continue for next month</button>
+        </>}
         <button className="btn small quiet" disabled={busy} onClick={() => window.confirm('Make a new password? The old one stops working.') && run('password')}>New password</button>
         <button className="btn small danger" disabled={busy} onClick={remove}>Delete</button>
       </div>
@@ -58,6 +63,7 @@ export function Review() {
         {msg?.message.startsWith('New password: ') && <SendWhatsApp phone={o.phone} label="Send sign-in" text={loginText(o.userId, msg.message.slice('New password: '.length))} />}
       </form>
       {a && <dl className="story">
+        {a.gender && <><dt>Gender</dt><dd>{genders[a.gender]}</dd></>}
         <dt>Situation</dt><dd>{a.situation}</dd><dt>Goal</dt><dd>{a.goal}</dd><dt>Hardest part</dt><dd>{a.struggle}</dd>
         <dt>Tone</dt><dd>{tones[a.tone]}</dd>{a.personName && <><dt>Their person</dt><dd>{a.personName}</dd></>}
       </dl>}

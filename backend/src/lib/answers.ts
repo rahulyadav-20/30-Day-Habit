@@ -20,6 +20,7 @@ export const answersSchema = z.object({
   goal: text(5, 500, 'Please tell us what you hope for.'),
   struggle: text(5, 500, 'Please tell us what is hardest.'),
   tone: z.enum(Object.keys(tones) as [keyof typeof tones, ...(keyof typeof tones)[]]),
+  gender: z.enum(['', 'male', 'female']).default(''), // empty for customers added before this was asked
   language: z.enum(Object.keys(languages) as [Lang, ...Lang[]]).default('en'),
   personal: personalSchema.default([[], [], []]),
 });
