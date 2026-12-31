@@ -271,6 +271,7 @@
       // Number of seconds before the email OTP expires (defaults to 1 hour).
       "otp_expiry": 3600,
       "template": {
+        "recovery": { "subject": "Your new password code", "content_path": "./supabase/templates/recovery.html" },
         "magic_link": { "subject": "Sign in to your 30-day plan", "content_path": "./supabase/templates/magic_link.html" },
         "confirmation": { "subject": "Sign in to your 30-day plan", "content_path": "./supabase/templates/magic_link.html" }
       },

@@ -96,7 +96,8 @@ async function readyLines(adminPassword) {
 try {
   await until(async () => (await fetch(site).catch(() => null))?.ok);
   await db.from('rate_limits').delete().like('key', 'login%');
-  await db.from('rate_limits').delete().like('key', 'reset%'); // earlier test runs count against this computer
+  await db.from('rate_limits').delete().like('key', 'reset%');
+  await db.from('rate_limits').delete().like('key', 'forgot%'); // earlier test runs count against this computer
   createAdmin();
   const adminPassword = createAdmin(); // running it again sets a new password
 
@@ -327,27 +328,26 @@ try {
   check('another customer cannot open the pictures or the wall of this plan', (await other.evaluate(async (list) => Promise.all(list.map(async (u) => (await fetch(u)).status)), [`/api/board/${planId}`, `/api/wall/${planId}`])).join() === '404,404');
   check('database: pictures and wins are closed to customers', !(await spy.from('photos').select('id')).data && !(await spy.from('wins').select('id')).data);
 
-  // ---- forgot password, with a recovery code
-  const lost = await signIn(uid('career'), PASSWORD, { viewport: { width: 390, height: 844 } });
-  await lost.fill('.recovery-box [name=password]', 'not-my-password'); await lost.click('.recovery-box .btn');
-  check('a code needs the right password', !!(await lost.waitForSelector('.recovery-box .alert').catch(() => null)));
-  await lost.fill('.recovery-box [name=password]', PASSWORD); await lost.click('.recovery-box .btn');
-  const code = (await lost.textContent('.recovery-box pre.recovery')).trim();
-  check('a recovery code is shown once', /^\w{4}(-\w{4}){3}$/.test(code), code);
-  if (shots) await lost.screenshot({ path: `${shots}/recovery-code.png`, fullPage: true });
-  const stranger = await browser.newPage({ viewport: { width: 390, height: 844 } }); stranger.setDefaultTimeout(8000);
-  const reset = async (id, c, pass) => { await stranger.goto(site + '/login'); await stranger.click('.forgot'); await stranger.fill('[name=userId]', id); await stranger.fill('[name=code]', c); await stranger.fill('[name=password]', pass); await stranger.fill('[name=again]', pass); await stranger.click('main form .btn'); };
-  const refused = async () => (await stranger.textContent('.alert')).includes('do not match');
-  await reset(uid('career'), 'aaaa-bbbb-cccc-dddd', 'brand-new-pass-77'); check('a wrong code is refused', await refused());
-  await reset(uid('nobody'), code, 'brand-new-pass-77'); check('an unknown user ID gets the same answer', await refused());
-  if (shots) await stranger.screenshot({ path: `${shots}/forgot.png`, fullPage: true });
-  await reset(uid('career'), code.toUpperCase(), 'brand-new-pass-77');
-  const next2 = (await stranger.textContent('pre.recovery')).trim();
-  check('the right code sets a new password and gives a new code', next2 !== code && /^\w{4}(-\w{4}){3}$/.test(next2));
-  const enter = async (password) => (await fetch(site + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: uid('career'), password }) })).status;
+  // ---- forgot password: the sign-in service emails a code
+  const person = mail('person');
+  const made = await admin.evaluate(async (b) => (await fetch('/api/admin/customers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).status,
+    { userId: person, password: PASSWORD, program: 'calm', currency: 'INR', amount: 99900, adult: true, answers: { name: 'Asha', personName: '', situation: 'A sample story that is long enough to use.', goal: 'Feel calm again', struggle: 'Nights are hard', tone: 'gentle' } });
+  check('a customer can be created with an email', made === 200);
+  const inbox = `http://127.0.0.1:54324/api/v1`;
+  const codeFor = async (to) => { const found = await until(async () => (await (await fetch(`${inbox}/search?query=${encodeURIComponent('to:' + to)}`)).json()).messages?.[0]); return found && /\b\d{6,10}\b/.exec((await (await fetch(`${inbox}/message/${found.ID}`)).json()).Text)?.[0]; };
+  const lost = await browser.newPage({ viewport: { width: 390, height: 844 } }); lost.setDefaultTimeout(8000);
+  await lost.goto(site + '/login'); await lost.click('.forgot'); await lost.fill('[name=email]', person); await lost.click('main form .btn'); await lost.waitForSelector('[name=code]');
+  const code = await codeFor(person); check('a code arrives by email', !!code);
+  const save = async (c, pass) => { await lost.fill('[name=code]', c); await lost.fill('[name=password]', pass); await lost.fill('[name=again]', pass); await lost.click('main form .btn'); };
+  await save(code === '000000' ? '111111' : '000000', 'brand-new-pass-77');
+  check('a wrong code is refused', (await lost.textContent('.alert')).includes('wrong or too old'));
+  if (shots) await lost.screenshot({ path: `${shots}/forgot.png` });
+  await save(code, 'brand-new-pass-77'); await lost.waitForSelector('text=Password changed');
+  const enter = async (password) => (await fetch(site + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: person, password }) })).status;
   check('only the new password works', (await enter(PASSWORD)) === 401 && (await enter('brand-new-pass-77')) === 200);
-  await reset(uid('career'), code, 'another-pass-88'); check('a used code no longer works', await refused());
-  await stranger.close();
+  const nobody = await fetch(site + '/api/auth/forgot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: mail('nobody') }) });
+  check('an unknown email gets the same answer, and no mail', nobody.status === 200 && !(await (await fetch(`${inbox}/search?query=${encodeURIComponent('to:' + mail('nobody'))}`)).json()).messages?.length);
+  await lost.close();
 
   // ---- new password, then delete
   await admin.goto(`${site}/admin/${sp.id}`); await ready(admin);

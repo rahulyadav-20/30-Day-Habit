@@ -2,10 +2,12 @@ import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { serviceClient } from './supabase';
 
-// Customers have a user ID, not an email address. The sign-in service needs an address,
-// so each ID gets one that exists only inside the database and never receives mail.
+// Customers sign in with their email. One who has only a user ID gets an address that exists
+// inside the database and never receives mail (so they cannot reset their password themselves).
 const DOMAIN = '@clients.local';
-export const userIdSchema = z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,30}$/, 'Use 3 to 30 letters, numbers, dots, dashes or underscores.');
+// An email address, so that they can reset a forgotten password themselves. A plain user ID also works.
+export const userIdSchema = z.string().trim().toLowerCase().max(100)
+  .refine((v) => /^[a-z0-9._-]{3,30}$/.test(v) || (z.email().safeParse(v).success && !v.endsWith(DOMAIN)), 'Enter their email, or a user ID of 3 to 30 letters and numbers.');
 export const passwordSchema = z.string().min(8, 'Use at least 8 characters.').max(72, 'Use at most 72 characters.');
 export const toEmail = (userIdOrEmail: string) => {
   const id = userIdOrEmail.trim().toLowerCase();

@@ -2,8 +2,7 @@ import path from 'node:path';
 import express, { Router, type Request, type Response } from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
-import { findAccount, passwordSchema, toEmail, toUserId } from '../lib/accounts';
-import { codeMatches, codeHash, newCode } from '../lib/recovery';
+import { passwordSchema, toEmail, toUserId } from '../lib/accounts';
 import { distDir, env, isAdminEmail } from '../lib/env';
 import { currentUser, requireUser, serviceClient, underLimit, userClient } from '../lib/supabase';
 import { trackerPlan } from '../lib/tracker';
@@ -28,32 +27,31 @@ accountRoutes.post('/auth/login', json, async (req, res) => {
   res.json({ to: isAdminEmail(data.user.email) ? '/admin' : '/my-plan' });
 });
 
-// The signed-in person makes a recovery code. Their password is asked again, so that an open phone is not enough.
-accountRoutes.post('/auth/recovery-code', requireUser, json, async (req, res) => {
-  const user = res.locals.user;
-  if (!(await underLimit(`code:${user.id}`, 10, 900))) return void res.status(429).json({ error: 'Too many tries. Please wait 15 minutes.' });
-  const check = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), { auth: { persistSession: false, autoRefreshToken: false } });
-  if ((await check.auth.signInWithPassword({ email: user.email, password: String(req.body?.password ?? '').slice(0, 200) })).error) return void res.status(400).json({ error: 'That password is not right.' });
-  const code = newCode();
-  const { error } = await serviceClient().auth.admin.updateUserById(user.id, { app_metadata: { recovery: codeHash(code) } });
-  if (error) throw error;
-  res.set('Cache-Control', 'private, no-store').json({ code });
+// Forgot password, handled by the sign-in service: it emails a code, and the code allows a new password.
+const oneTime = () => createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), { auth: { persistSession: false, autoRefreshToken: false } });
+const emailSchema = z.string().trim().toLowerCase().max(200).pipe(z.email('Please enter your email address.'));
+
+accountRoutes.post('/auth/forgot', json, async (req, res) => {
+  const email = emailSchema.safeParse(req.body?.email);
+  if (!email.success) return void res.status(400).json({ error: 'Please enter your email address.' });
+  if (!(await underLimit(`forgot:${email.data}`, 3, 900)) || !(await underLimit(`forgot-ip:${req.ip}`, 10, 900))) return void res.status(429).json({ error: 'Too many tries. Please wait 15 minutes.' });
+  const { error } = await oneTime().auth.resetPasswordForEmail(email.data);
+  if (error) console.error('Reset email failed', error.message);
+  res.json({ ok: true }); // the same answer for every address, so nobody can find out which have an account
 });
 
-// Forgot password: the user ID and the recovery code choose a new password. The code works once, and a new one is given.
 accountRoutes.post('/auth/reset', json, async (req, res) => {
-  const id = String(req.body?.userId ?? '').trim().toLowerCase().slice(0, 200);
-  const given = String(req.body?.code ?? '').slice(0, 60), password = passwordSchema.safeParse(req.body?.password);
-  if (!id || !given) return void res.status(400).json({ error: 'Please enter your user ID and recovery code.' });
+  const email = emailSchema.safeParse(req.body?.email), password = passwordSchema.safeParse(req.body?.password);
+  const token = String(req.body?.code ?? '').replace(/\s/g, '');
+  if (!email.success || !/^\d{6,10}$/.test(token)) return void res.status(400).json({ error: 'Please enter your email and the code we sent.' });
   if (!password.success) return void res.status(400).json({ error: password.error.issues[0].message });
-  if (!(await underLimit(`reset:${id}`, 5, 900)) || !(await underLimit(`reset-ip:${req.ip}`, 20, 900))) return void res.status(429).json({ error: 'Too many tries. Please wait 15 minutes.' });
-  const user = await findAccount(toEmail(id));
-  // one answer for every failure, so nobody can find out which user IDs exist
-  if (!user || !codeMatches(given, user.app_metadata?.recovery)) return void res.status(400).json({ error: 'That user ID and recovery code do not match.' });
-  const code = newCode();
-  const { error } = await serviceClient().auth.admin.updateUserById(user.id, { password: password.data, app_metadata: { recovery: codeHash(code) } });
-  if (error) return void res.status(400).json({ error: 'Please choose a different, stronger password.' });
-  res.set('Cache-Control', 'private, no-store').json({ code });
+  if (!(await underLimit(`reset:${email.data}`, 5, 900)) || !(await underLimit(`reset-ip:${req.ip}`, 20, 900))) return void res.status(429).json({ error: 'Too many tries. Please wait 15 minutes.' });
+  const client = oneTime();
+  if ((await client.auth.verifyOtp({ email: email.data, token, type: 'recovery' })).error) return void res.status(400).json({ error: 'That code is wrong or too old. Ask for a new one.' });
+  const { error } = await client.auth.updateUser({ password: password.data });
+  if (error) return void res.status(400).json({ error: 'Please choose a different, stronger password, and ask for a new code.' });
+  await client.auth.signOut(); // every device must sign in with the new password
+  res.json({ ok: true });
 });
 
 accountRoutes.post('/auth/logout', async (req, res) => {
@@ -68,7 +66,7 @@ accountRoutes.get('/account/orders', requireUser, async (req, res) => {
     db.from('plans').select('id, order_id'),
   ]);
   if (orders.error || plans.error) throw orders.error ?? plans.error;
-  res.json({ userId: toUserId(res.locals.user.email), hasCode: !!res.locals.user.app_metadata?.recovery, orders: orders.data.map((o) => ({ ...o, planId: plans.data.find((p) => p.order_id === o.id)?.id ?? null })) });
+  res.json({ userId: toUserId(res.locals.user.email), orders: orders.data.map((o) => ({ ...o, planId: plans.data.find((p) => p.order_id === o.id)?.id ?? null })) });
 });
 
 accountRoutes.delete('/account/orders/:id', requireUser, json, async (req, res) => {

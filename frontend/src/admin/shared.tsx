@@ -25,4 +25,4 @@ export function OrderList({ orders }: { orders: Order[] }) {
 export function SendWhatsApp({ phone, text, label, quiet }: { phone?: string | null; text: string; label: string; quiet?: boolean }) {
   return <a className={`btn small ${quiet ? 'quiet' : 'whatsapp'}`} href={whatsappLink(phone ?? '', text)} target="_blank" rel="noreferrer">💬 {label}</a>;
 }
-export const loginText = (userId: string, password: string) => `Your 30-day plan sign-in\n\nOpen: ${location.origin}/login\nUser ID: ${userId}\nPassword: ${password}\n\nPlease keep this private.`;
+export const loginText = (userId: string, password: string) => `Your 30-day plan sign-in\n\nOpen: ${location.origin}/login\n${userId.includes('@') ? 'Email' : 'User ID'}: ${userId}\nPassword: ${password}\n\nPlease keep this private.`;

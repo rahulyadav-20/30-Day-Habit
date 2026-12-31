@@ -66,7 +66,7 @@ export function NewCustomer() {
       <section className="panel">
         {login.password ? <>
           <p>Send these to your customer. The password is shown only now.</p>
-          <pre className="login">{`Sign in: ${location.origin}/login\nUser ID: ${login.userId}\nPassword: ${login.password}`}</pre>
+          <pre className="login">{`Sign in: ${location.origin}/login\n${login.userId.includes('@') ? 'Email' : 'User ID'}: ${login.userId}\nPassword: ${login.password}`}</pre>
           <p><SendWhatsApp phone={login.phone} text={loginText(login.userId, login.password)} label="Send on WhatsApp" /></p>
         </> : <p>A new plan was added for <b>{login.userId}</b>. Their password has not changed.</p>}
         <button className="btn" onClick={() => go(`/admin/${login.id}`)}>Write their plan</button>
@@ -93,7 +93,7 @@ export function NewCustomer() {
       {(from || filled > 0) && <p className="sub" role="status">Filled from the message. Please check every box before you create the customer.</p>}
       <form className="form wide-form" key={filled} onSubmit={save}>
         <fieldset className="card"><legend>1. Sign-in</legend>
-        <label className="field"><span>User ID</span><small>For example asha01. They sign in with it.</small><input name="userId" defaultValue={draft.userId} required minLength={3} maxLength={30} pattern="[A-Za-z0-9._\-]+" autoComplete="off" autoCapitalize="none" spellCheck={false} {...bad('userId')} />{err('userId')}</label>
+        <label className="field"><span>Email</span><small>They sign in with it, and can reset a forgotten password themselves. Without an email you can type a user ID like asha01, but then only you can reset it.</small><input name="userId" defaultValue={draft.userId} required minLength={3} maxLength={100} autoComplete="off" autoCapitalize="none" spellCheck={false} {...bad('userId')} />{err('userId')}</label>
         <label className="field"><span>Password</span><small>Change it if you like. Leave it empty to add a plan for a customer who already has an account.</small><input name="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" spellCheck={false} {...bad('password')} />{err('password')}</label>
         <label className="field"><span>WhatsApp number</span><small>To send the sign-in and follow up. You can leave it empty.</small><input name="phone" type="tel" inputMode="tel" maxLength={30} defaultValue={draft.phone} {...bad('phone')} />{err('phone')}</label>
         </fieldset>
