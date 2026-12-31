@@ -386,6 +386,29 @@ try {
   check('the owner can renew it', (await admin.evaluate(async (i) => (await (await fetch(`/api/admin/orders/${i}/renew`, { method: 'POST' })).json()).ok, orderId)) === true);
   check('after renewal the same plan opens again', !(await mine()).ended && (await openPlan(before.planId)) === 200);
 
+  // ---- renewal reminder and adding to the home screen
+  await db.from('orders').update({ delivered_at: new Date(Date.now() - 32 * 864e5).toISOString() }).eq('email', person);
+  const iphone = await signIn(person, 'brand-new-pass-77', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', viewport: { width: 375, height: 740 } });
+  const renewLink = decodeURIComponent((await iphone.getAttribute('.renew a', 'href')) ?? '');
+  check('a customer is reminded before the plan ends, with a ready message', (await iphone.textContent('.renew')).includes('days left') && renewLink.startsWith('https://wa.me/') && renewLink.includes(person), renewLink);
+  check('an iPhone is told how to add it to the home screen', (await iphone.textContent('.install')).includes('Add to Home Screen'));
+  await iphone.context().close();
+  const android = await signIn(person, 'brand-new-pass-77');
+  check('no install panel until the browser offers it', !(await android.$('.install')));
+  await android.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = async () => { window.asked = true; }; window.dispatchEvent(e); });
+  await android.click('.install button');
+  check('the button asks the phone to install', (await android.evaluate(() => window.asked)) === true && !(await android.$('.install')));
+  await android.context().close();
+  const today = await admin.context().newPage(); await today.goto(site + '/admin'); await today.waitForSelector('.today');
+  const message = decodeURIComponent(await today.getAttribute('.today li:has-text("ends ") a.whatsapp', 'href'));
+  check('the owner gets a renewal message with the date', /plan ends on \d+ \w+\./.test(message), message);
+  await today.goto(`${site}/admin/${orderId}`); await ready(today);
+  check('the plan page has the renewal message too', !!(await today.$('text=Renewal message')));
+  await today.close();
+  const manifest = await (await fetch(site + '/manifest.webmanifest')).json();
+  const icons = await Promise.all(manifest.icons.map(async (i) => (await fetch(site + i.src)).headers.get('content-type')));
+  check('the home screen app has a name and icons', manifest.start_url === '/my-plan' && icons.every((t) => t === 'image/png'), icons);
+
   // ---- what search engines and browsers get
   const get = (p) => fetch(site + p);
   check('a wrong address answers "not found"', (await get('/no-such-page')).status === 404 && (await get('/programs/nothing')).status === 404 && (await get('/programs/money')).status === 200);

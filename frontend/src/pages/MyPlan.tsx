@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { programs, type ProgramSlug } from '@shared/config';
 import { api, useLoad } from '../api';
+import { InstallApp } from '../components/InstallApp';
 import { Loading, Page } from '../components/Page';
+import { WhatsAppMe } from '../components/WhatsApp';
 
 /** Removes plan copies kept in this browser. On sign-out, changes that have not reached the account yet are kept. */
 function clearPlanCopies(everything: boolean) {
@@ -15,6 +17,7 @@ function clearPlanCopies(everything: boolean) {
 }
 
 type Data = { userId: string; orders: { id: string; program: ProgramSlug; status: string; planId: string | null; endsAt: string | null; ended: boolean }[] };
+const daysLeft = (s: string) => Math.ceil((Date.parse(s) - Date.now()) / 864e5);
 const date = (s: string) => new Date(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
 
 export function MyPlan() {
@@ -43,8 +46,12 @@ export function MyPlan() {
             <h2><i className="dot" />{p.name}</h2>
             {o.status === 'refunded' ? <p>This order was refunded.</p>
               : o.status !== 'delivered' ? <p>Your plan is being prepared. I will tell you when it is ready.</p>
-              : o.planId && o.ended ? <><p>This plan ended on {date(o.endsAt!)}. Your writing and progress are saved.</p><Link className="btn" to="/contact">Message me to renew</Link></>
-              : o.planId ? <><p>Your 30 days are ready.{o.endsAt && ` Open until ${date(o.endsAt)}.`}</p><a className="btn" href={`/my-plan/${o.planId}`}>Open my tracker</a></>
+              : o.planId && o.ended ? <><p>This plan ended on {date(o.endsAt!)}. Your writing and progress are saved.</p><WhatsAppMe label="Message me to renew" text={`Hi, I would like to renew my ${p.name} plan. My user ID is ${data.userId}.`} /></>
+              : o.planId ? <><p>Your 30 days are ready.{o.endsAt && ` Open until ${date(o.endsAt)}.`}</p><a className="btn" href={`/my-plan/${o.planId}`}>Open my tracker</a>
+                {o.endsAt && daysLeft(o.endsAt) <= 5 && <div className="renew">
+                  <p>{daysLeft(o.endsAt) <= 1 ? 'This is the last day of your plan.' : `${daysLeft(o.endsAt)} days left in your plan.`}</p>
+                  <WhatsAppMe label="Continue for next month" text={`Hi, I would like to continue my ${p.name} plan for next month. My user ID is ${data.userId}.`} />
+                </div>}</>
               : <p>You deleted this plan and your answers.</p>}
             {(o.planId || o.status === 'refunded') && (
               <details><summary>Delete my data</summary>
@@ -56,6 +63,7 @@ export function MyPlan() {
           </section>
         );
       })}
+      <InstallApp />
       <button className="link" onClick={async () => { await api('/auth/logout', 'POST'); clearPlanCopies(false); go('/'); }}>Sign out</button>
     </Page>
   );

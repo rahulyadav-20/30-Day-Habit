@@ -5,7 +5,7 @@ import { genders } from '@shared/forms';
 import { tones } from '@shared/tones';
 import { api, useLoad } from '../api';
 import { Loading, Page } from '../components/Page';
-import { SendWhatsApp, loginText, when } from './shared';
+import { SendWhatsApp, loginText, renewText, when } from './shared';
 
 type Result = { ok: boolean; message: string; lines?: string[] };
 type DayRow = { day: number; theme: string; lines: string[] | null };
@@ -48,6 +48,7 @@ export function Review() {
         {status === 'delivered' && o.endsAt && <>
           <span className={o.ended ? 'bad' : undefined}>{o.ended ? 'Ended' : 'Ends'} on <b>{when(o.endsAt)}</b></span>
           <button className="btn small quiet" disabled={busy} onClick={() => window.confirm('Has the customer paid for another month?') && run('renew')}>Continue for next month</button>
+          {(o.ended || Date.parse(o.endsAt) - Date.now() <= 5 * 864e5) && <SendWhatsApp phone={o.phone} label="Renewal message" text={renewText(a?.name, o.program, o.endsAt, o.ended)} />}
         </>}
         <button className="btn small quiet" disabled={busy} onClick={() => window.confirm('Make a new password? The old one stops working.') && run('password')}>New password</button>
         <button className="btn small danger" disabled={busy} onClick={remove}>Delete</button>

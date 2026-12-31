@@ -25,4 +25,9 @@ export function OrderList({ orders }: { orders: Order[] }) {
 export function SendWhatsApp({ phone, text, label, quiet }: { phone?: string | null; text: string; label: string; quiet?: boolean }) {
   return <a className={`btn small ${quiet ? 'quiet' : 'whatsapp'}`} href={whatsappLink(phone ?? '', text)} target="_blank" rel="noreferrer">💬 {label}</a>;
 }
+/** Asks a customer to pay for another month, before or after the plan closes. */
+export function renewText(name: string | null | undefined, program: ProgramSlug, endsAt: string, ended?: boolean) {
+  const day = new Date(endsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
+  return `Hi ${name ?? ''}, your ${programs[program].name} plan ${ended ? 'ended' : 'ends'} on ${day}. Would you like to continue for next month? Everything you wrote is saved.`;
+}
 export const loginText = (userId: string, password: string) => `Your 30-day plan sign-in\n\nOpen: ${location.origin}/login\n${userId.includes('@') ? 'Email' : 'User ID'}: ${userId}\nPassword: ${password}\n\nPlease keep this private.`;

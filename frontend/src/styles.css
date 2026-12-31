@@ -1,4 +1,6 @@
 /* iPhone (iOS) look: system font, grouped backgrounds, frosted bars. --c is the program colour. */
+.renew { margin-top: 16px; }
+.renew p { font-weight: 600; margin-bottom: 8px; }
 :root { color-scheme: light; --bg: #f5f5f7; --card: #fff; --fill: rgba(118,118,128,.12); --label: #000; --secondary: #636368; --sep: rgba(60,60,67,.14); --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px -12px rgba(0,0,0,.10); --blue: #007aff; --link: #0062cc; --red: #d70015; --good: #1a7534; --bar: rgba(249,249,249,.82); --c: var(--blue); }
 * { box-sizing: border-box; margin: 0; }
 html { -webkit-text-size-adjust: 100%; }
