@@ -1,8 +1,10 @@
 import path from 'node:path';
 import express, { Router, type Request, type Response } from 'express';
+import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
-import { toEmail, toUserId } from '../lib/accounts';
-import { distDir, isAdminEmail } from '../lib/env';
+import { findAccount, passwordSchema, toEmail, toUserId } from '../lib/accounts';
+import { codeMatches, codeHash, newCode } from '../lib/recovery';
+import { distDir, env, isAdminEmail } from '../lib/env';
 import { currentUser, requireUser, serviceClient, underLimit, userClient } from '../lib/supabase';
 import { trackerPlan } from '../lib/tracker';
 import type { ProgramSlug } from '../shared/config';
@@ -26,6 +28,34 @@ accountRoutes.post('/auth/login', json, async (req, res) => {
   res.json({ to: isAdminEmail(data.user.email) ? '/admin' : '/my-plan' });
 });
 
+// The signed-in person makes a recovery code. Their password is asked again, so that an open phone is not enough.
+accountRoutes.post('/auth/recovery-code', requireUser, json, async (req, res) => {
+  const user = res.locals.user;
+  if (!(await underLimit(`code:${user.id}`, 10, 900))) return void res.status(429).json({ error: 'Too many tries. Please wait 15 minutes.' });
+  const check = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), { auth: { persistSession: false, autoRefreshToken: false } });
+  if ((await check.auth.signInWithPassword({ email: user.email, password: String(req.body?.password ?? '').slice(0, 200) })).error) return void res.status(400).json({ error: 'That password is not right.' });
+  const code = newCode();
+  const { error } = await serviceClient().auth.admin.updateUserById(user.id, { app_metadata: { recovery: codeHash(code) } });
+  if (error) throw error;
+  res.set('Cache-Control', 'private, no-store').json({ code });
+});
+
+// Forgot password: the user ID and the recovery code choose a new password. The code works once, and a new one is given.
+accountRoutes.post('/auth/reset', json, async (req, res) => {
+  const id = String(req.body?.userId ?? '').trim().toLowerCase().slice(0, 200);
+  const given = String(req.body?.code ?? '').slice(0, 60), password = passwordSchema.safeParse(req.body?.password);
+  if (!id || !given) return void res.status(400).json({ error: 'Please enter your user ID and recovery code.' });
+  if (!password.success) return void res.status(400).json({ error: password.error.issues[0].message });
+  if (!(await underLimit(`reset:${id}`, 5, 900)) || !(await underLimit(`reset-ip:${req.ip}`, 20, 900))) return void res.status(429).json({ error: 'Too many tries. Please wait 15 minutes.' });
+  const user = await findAccount(toEmail(id));
+  // one answer for every failure, so nobody can find out which user IDs exist
+  if (!user || !codeMatches(given, user.app_metadata?.recovery)) return void res.status(400).json({ error: 'That user ID and recovery code do not match.' });
+  const code = newCode();
+  const { error } = await serviceClient().auth.admin.updateUserById(user.id, { password: password.data, app_metadata: { recovery: codeHash(code) } });
+  if (error) return void res.status(400).json({ error: 'Please choose a different, stronger password.' });
+  res.set('Cache-Control', 'private, no-store').json({ code });
+});
+
 accountRoutes.post('/auth/logout', async (req, res) => {
   await userClient(req, res).auth.signOut();
   res.json({ ok: true });
@@ -38,7 +68,7 @@ accountRoutes.get('/account/orders', requireUser, async (req, res) => {
     db.from('plans').select('id, order_id'),
   ]);
   if (orders.error || plans.error) throw orders.error ?? plans.error;
-  res.json({ userId: toUserId(res.locals.user.email), orders: orders.data.map((o) => ({ ...o, planId: plans.data.find((p) => p.order_id === o.id)?.id ?? null })) });
+  res.json({ userId: toUserId(res.locals.user.email), hasCode: !!res.locals.user.app_metadata?.recovery, orders: orders.data.map((o) => ({ ...o, planId: plans.data.find((p) => p.order_id === o.id)?.id ?? null })) });
 });
 
 accountRoutes.delete('/account/orders/:id', requireUser, json, async (req, res) => {

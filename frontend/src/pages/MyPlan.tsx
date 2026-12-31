@@ -14,7 +14,7 @@ function clearPlanCopies(everything: boolean) {
   } catch { /* storage is blocked, so nothing was kept */ }
 }
 
-type Data = { userId: string; orders: { id: string; program: ProgramSlug; status: string; planId: string | null }[] };
+type Data = { userId: string; hasCode: boolean; orders: { id: string; program: ProgramSlug; status: string; planId: string | null }[] };
 
 export function MyPlan() {
   const { data, error, reload } = useLoad<Data>('/account/orders');
@@ -54,7 +54,35 @@ export function MyPlan() {
           </section>
         );
       })}
+      <RecoveryCode has={data.hasCode} />
       <button className="link" onClick={async () => { await api('/auth/logout', 'POST'); clearPlanCopies(false); go('/'); }}>Sign out</button>
     </Page>
+  );
+}
+
+/** The code that opens "Forgot password?" later. It is shown once, when it is made. */
+function RecoveryCode({ has }: { has: boolean }) {
+  const [code, setCode] = useState(''), [problem, setProblem] = useState(''), [busy, setBusy] = useState(false);
+  async function make(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setBusy(true); setProblem('');
+    const form = e.currentTarget;
+    try { setCode((await api('/auth/recovery-code', 'POST', { password: new FormData(form).get('password') })).code); form.reset(); }
+    catch (err) { setProblem((err as Error).message); }
+    setBusy(false);
+  }
+  return (
+    <section className="panel recovery-box">
+      <h2>Forgot password help</h2>
+      {code ? <><p>Save this code somewhere safe, such as your notes. It is shown only once.</p><pre className="recovery">{code}</pre></> : <>
+        <p>{has ? 'You have a recovery code. If you lost it, make a new one. The old one then stops working.' : 'Make a recovery code now. If you forget your password, this code lets you set a new one.'}</p>
+        <details open={!has}><summary>{has ? 'Make a new code' : 'Make my code'}</summary>
+          {problem && <p className="alert" role="alert">{problem}</p>}
+          <form onSubmit={make} className="form">
+            <label className="field"><span>Your password</span><input type="password" name="password" required autoComplete="current-password" /></label>
+            <button className="btn" disabled={busy}>Show my recovery code</button>
+          </form>
+        </details>
+      </>}
+    </section>
   );
 }
