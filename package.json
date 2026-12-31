@@ -1,0 +1,24 @@
+{
+  "name": "thirty-day-habit",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c magenta,cyan \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "build": "npm run build -w frontend",
+    "start": "NODE_ENV=production npm run start -w backend",
+    "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend",
+    "test": "npm run test -w backend",
+    "test:e2e": "node scripts/e2e.mjs",
+    "admin": "npm run admin -w backend --"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "^2.121.0",
+    "concurrently": "^10.1.0",
+    "playwright-core": "^1.66.1",
+    "supabase": "^3.8.0"
+  }
+}

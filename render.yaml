@@ -1,0 +1,25 @@
+# Settings for Render (render.com). The secret values are typed into Render's own page, never here.
+services:
+  - type: web
+    name: thirty-days
+    runtime: node
+    plan: free # change to a paid plan before real customers: a free one sleeps when nobody visits
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/posts
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: SITE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false

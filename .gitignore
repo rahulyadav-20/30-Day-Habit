@@ -1,0 +1,14 @@
+node_modules
+dist
+.env
+.env*.local
+*.tsbuildinfo
+.next
+next-env.d.ts
+supabase/.temp
+supabase/.branches
+.DS_Store
+
+# old versions and backups (they can hold customer data): never upload
+old-*/
+*.log

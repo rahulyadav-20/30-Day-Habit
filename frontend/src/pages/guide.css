@@ -1,0 +1,16 @@
+.guide h2 { margin: 40px 0 14px; }
+.guide-card { background: var(--card); border: 1px solid var(--sep); border-radius: 22px; padding: 20px; margin-bottom: 12px; box-shadow: var(--shadow); }
+.guide h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 1.1rem; }
+.guide p { margin: 0 0 8px; } .guide ol, .guide ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.guide .avoid { display: flex; gap: 8px; margin: 10px 0 0; color: var(--secondary); }
+.guide-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; } .guide-lists .do { border-top: 4px solid #2fbf71; } .guide-lists .dont { border-top: 4px solid #ef5a6f; }
+.selves { display: grid; gap: 8px; } .selves > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.selves h3 { justify-content: center; margin: 0; } .selves p { margin: 0; padding: 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--sep); }
+.guide .selves .old { border-left: 4px solid #a8a3bd; color: var(--secondary); } .guide .selves .new { border-left: 4px solid #2fbf71; font-weight: 700; }
+.guide .qa { padding: 4px 20px; } .qa summary { min-height: 50px; display: flex; align-items: center; font-weight: 700; cursor: pointer; } .qa p:last-child { padding-bottom: 10px; }
+.guide .note { margin-top: 14px; font-size: .9rem; color: var(--secondary); }
+.levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-bottom: 12px; } .levels .guide-card { margin: 0; }
+.levels h4 { margin: 0 0 8px; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--secondary); }
+.guide .levels ul { list-style: none; padding: 0; }
+.guide .for-you { padding: 4px 20px; } .for-you ul { list-style: none; } .guide .for-you ul { padding: 0 0 14px; }
+.levels h5 { margin: 10px 0 4px; font-size: .9rem; }
