@@ -1,8 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import compression from 'compression';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { siteUrl } from './lib/env';
+import { distDir, siteUrl } from './lib/env';
 import { textFor, withHead } from './lib/html';
 import { accountRoutes, trackerPage } from './routes/account';
 import { adminRoutes } from './routes/admin';
@@ -31,8 +31,8 @@ export function createApp() {
   app.get('/my-plan/:id', trackerPage);
 
   // The built React app. In development, Vite serves it instead.
-  const dist = path.join(import.meta.dirname, '../../frontend/dist');
-  if (existsSync(dist)) {
+  const dist = distDir();
+  if (dist) {
     app.use(express.static(dist, { index: false }));
     const html = readFileSync(path.join(dist, 'index.html'), 'utf8');
     app.use(async (req, res, next) => {

@@ -1,8 +1,10 @@
+import { waitUntil } from '@vercel/functions';
 import { MAX_ATTEMPTS, runDraft } from './draft';
 import { serviceClient } from './supabase';
 
 /** Writes a draft in the background, without holding up the request that asked for it. */
-export const startDraft = (orderId: string) => void runDraft(orderId).catch((e) => console.error('Draft failed', orderId, e instanceof Error ? e.message : e));
+// On Vercel, waitUntil keeps the server awake until the writing is done. Elsewhere it does nothing.
+export const startDraft = (orderId: string) => waitUntil(runDraft(orderId).catch((e) => console.error('Draft failed', orderId, e instanceof Error ? e.message : e)));
 
 /** Restarts AI writing that stopped part way. Plans that were never started are left for the admin. */
 export async function restartDrafts() {

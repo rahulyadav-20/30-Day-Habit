@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
 
 export function env(name: string): string {
   const v = process.env[name];
@@ -7,3 +10,6 @@ export function env(name: string): string {
 export const siteUrl = () => env('SITE_URL').replace(/\/$/, '');
 export const isAdminEmail = (email?: string | null) =>
   !!email && (process.env.ADMIN_EMAILS ?? '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean).includes(email.toLowerCase());
+
+/** The built website. The server's own folder is at another depth once it is packed into one file (Vercel). */
+export const distDir = () => ['../../../frontend/dist', '../../frontend/dist'].map((p) => path.join(import.meta.dirname, p)).find(existsSync) ?? '';

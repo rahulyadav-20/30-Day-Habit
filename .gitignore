@@ -12,3 +12,5 @@ supabase/.branches
 # old versions and backups (they can hold customer data): never upload
 old-*/
 *.log
+vercel-static/
+.vercel

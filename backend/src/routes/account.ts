@@ -2,7 +2,7 @@ import path from 'node:path';
 import express, { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { toEmail, toUserId } from '../lib/accounts';
-import { isAdminEmail } from '../lib/env';
+import { distDir, isAdminEmail } from '../lib/env';
 import { currentUser, requireUser, serviceClient, underLimit, userClient } from '../lib/supabase';
 import { trackerPlan } from '../lib/tracker';
 import type { ProgramSlug } from '../shared/config';
@@ -105,5 +105,5 @@ accountRoutes.get('/plan/:id', requireUser, async (req, res) => {
 export async function trackerPage(req: Request, res: Response) {
   if (!(await currentUser(req, res))) return res.redirect(303, '/login');
   if (!(await ownPlan(req, res))) return res.redirect(303, '/my-plan');
-  res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' }).sendFile(path.join(import.meta.dirname, '../../../frontend/dist/tracker.html'));
+  res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' }).sendFile(path.join(distDir(), 'tracker.html'));
 }

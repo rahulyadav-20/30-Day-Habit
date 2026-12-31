@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "concurrently -k -n api,web -c magenta,cyan \"npm run dev -w backend\" \"npm run dev -w frontend\"",
     "build": "npm run build -w frontend",
+    "build:vercel": "npm run build && node scripts/build-vercel.mjs",
     "start": "NODE_ENV=production npm run start -w backend",
     "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend",
     "test": "npm run test -w backend",
@@ -18,6 +19,7 @@
   "devDependencies": {
     "@supabase/supabase-js": "^2.121.0",
     "concurrently": "^10.1.0",
+    "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1",
     "supabase": "^3.8.0"
   }
